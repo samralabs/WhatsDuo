@@ -1,0 +1,369 @@
+# Changelog
+
+All notable changes to this project are documented here. Versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Changed
+
+- QtWebEngine now starts with `--disable-quic` and `--disable-gpu` by default,
+  in both the main process and opt-in isolated workers, alongside the existing
+  hardening flags. A user-supplied `QTWEBENGINE_CHROMIUM_FLAGS` still replaces
+  all app defaults.
+- The main window replaces the fixed-width left sidebar with a top navigation
+  bar: grouped menus, a horizontally scrollable account strip, a plugin-panel
+  strip and a compact collapse toggle. Status and shortcut hints moved to the
+  window status bar. `Alt+S` and the `toggle_sidebar` config key are retained
+  for compatibility and now collapse the navigation bar.
+
+## [1.12.0] — 2026-12-11 — Phase 5a: signed ecosystem foundation
+
+### Added
+
+- **Signed declarative plugin/theme packages**: small ZIP packages with a
+  canonical Ed25519-signed manifest, SHA-256-bound content, API/app version
+  compatibility, an explicit permission allowlist and bounded plain-text/token
+  content. No plugin code is executed: no `exec`, `eval`, `importlib`, plugin
+  subprocess or web-view access exists.
+- **Capability-gated local plugin manager**: atomic `plugins.json` registry,
+  copied/verified package files, re-verification before use, explicit per-plugin
+  permission grants, read-only sidebar panels, a notification-count-only hook,
+  signed theme-token application, and a plugin manager dialog with bundled
+  signed examples.
+- **Signed release manifests**: bounded, user-initiated update checks verify an
+  Ed25519-signed release payload before showing version/notes/link; no automatic
+  network request, download, install, telemetry or credential is added.
+- **D-Bus activation file** and a packaging validation harness/CI workflow for
+  DEB metadata, signed example artifacts, shell/Python syntax, AppStream/desktop
+  consistency and optional RPM/YAML checks.
+- New `docs/PHASE5_IMPLEMENTATION.md`, ADR-21/22, user-guide sections and
+  manual checklist items 39–44.
+
+### Changed
+
+- Config remains schema v2 with one additive non-secret setting:
+  `update_manifest_url` (default empty). Fresh configs include the
+  `plugins` shortcut (`Ctrl+Shift+E`).
+- `ThemeManager` can apply bounded custom colour tokens from a verified theme
+  package and restore the built-in theme. D-Bus gains `OpenPlugins()` and
+  `CheckForUpdates()`.
+- Version metadata, AppStream release notes, RPM changelog, DEB/Snap
+  descriptions and README/user-guide documentation updated to 1.12.0.
+
+### Dependencies
+
+- **None new.** Signing uses the existing `cryptography>=42` dependency;
+  packaging validation uses standard-library modules and optional CI tools.
+
+### Known limitations
+
+- This is a declarative plugin format, not an executable-plugin SDK. A future
+  code-plugin SDK requires OS-level confinement (Flatpak/bubblewrap/AppArmor)
+  and a separate ADR before it can be enabled.
+- No network plugin/theme marketplace, automatic plugin updates, automatic
+  application updates, release signing infrastructure or plugin repository is
+  implemented. Release URLs are user-configured and manifests are checked only
+  on explicit action.
+- Bundled example trust anchors were generated with ephemeral development keys
+  whose private halves were discarded; production distributors must replace
+  them with keys they control.
+- Flatpak/Snap/RPM/Arch/AppImage builds are still not fully install-tested on
+  real distributions; the new harness validates metadata/syntax and DEB output.
+  Live QtWebEngine, accessibility and performance validation remain manual.
+
+## [1.11.0] — 2026-12-11 — Phase 4b: process isolation and official API
+
+### Added
+
+- **Opt-in per-account process isolation**: one QtWebEngine worker process per
+  account, each with its own Chromium flags, non-authenticated proxy flag and
+  `<data>/isolated/<account-id>` profile. A versioned capability handshake and
+  bounded line-delimited JSON IPC negotiate provider capabilities, allowed
+  hosts, effective proxy and status before a worker is considered ready.
+- **Real per-account proxies**: `Account.proxy` is editable only while the
+  isolated workspace is enabled. Proxy hosts are validated against flag
+  injection/userinfo; passwords remain unsupported. The default embedded
+  window continues to use only the process-wide global proxy, with no fake
+  per-account control.
+- **Isolated workspace UI**: sidebar action, `Ctrl+Shift+P`, D-Bus
+  `OpenIsolatedWorkspace()`, Preferences → Network opt-in, worker status rows,
+  launch/stop controls, graceful shutdown before clear/secure-wipe/quit, and
+  wiping/purging of both default and isolated profile trees.
+- **Official-API Matrix prototype**: a new API-only `ProviderSpec`, token
+  verification via `/_matrix/client/v3/account/whoami` and bounded joined-room
+  ID listing via `/_matrix/client/v3/joined_rooms`. Exact disclosure, bare
+  HTTPS origin validation, 10s timeout, 1 MiB response cap, sanitised errors
+  and Secret Service token storage. No message content, `/sync`, sending, E2EE
+  or chat rendering is implemented.
+- New `docs/PHASE4B_IMPLEMENTATION.md`, ADR-19/20, user-guide sections, manual
+  checklist items 33–38, and automated tests for worker plans/IPC, Matrix
+  requests and headless Phase 4b UI.
+
+### Changed
+
+- Config remains schema v2 with two additive bounded non-secret settings:
+  `process_isolation_enabled` (default `False`) and `matrix_homeserver`
+  (default empty). Fresh configs include the `process_workspace` shortcut.
+- `ProviderCapabilities` now distinguishes web-wrapper, official-API and
+  room-list providers. `Account.from_dict()` falls back to WhatsApp Web for an
+  API-only provider id; `ProviderSpec.to_dict()` includes allowed hosts and
+  the auth note for negotiation.
+- `secure_delete_tree()` accepts a validated descendant of the data root so
+  nested worker profiles can be wiped without permitting traversal. Version
+  metadata, AppStream release notes, RPM changelog, DEB/Snap descriptions and
+  README/user-guide documentation updated to 1.11.0.
+
+### Dependencies
+
+- **None new.** Phase 4b uses existing PyQt6 `QProcess` and Python
+  standard-library modules. `cryptography>=42` remains the only Phase 3
+  runtime dependency.
+
+### Known limitations
+
+- Worker views are separate windows, not embedded tabs, and require their own
+  QR pairing. Only show/hide/reload/quit commands are forwarded; worker
+  notifications, downloads, permission prompts and in-page find are not yet
+  integrated with the main window.
+- Live QtWebEngine worker/proxy routing could not be exercised in the headless
+  sandbox; it requires the manual desktop checklist. A parent crash may leave
+  a worker until its stdin pipe closes.
+- The Matrix prototype is not a full client and does not inherit WhatsDuo's
+  QtWebEngine proxy flags. Secret Service availability still depends on
+  `secret-tool` and a running keyring. Signed plugins, validated non-DEB
+  packages and signed updates remain Phase 5.
+
+## [1.10.0] — 2026-12-11 — Phase 4a: Consent-gated AI text tools
+
+### Added
+
+- **Consent-gated AI text tools**: a capability-driven provider abstraction
+  with an offline deterministic text-cleanup provider as the default and an
+  optional OpenAI-compatible external provider for rewrite/translation. The
+  dialog works only on text the user explicitly pastes; it never reads a
+  `QWebEngineView`, injects a result into a chat, or persists prompts/results.
+- **Per-request consent and exact disclosure**: every operation shows the exact
+  request body (or exact locally processed text), the provider disclosure and
+  endpoint/model. Consent is a SHA-256 fingerprint bound to the exact text,
+  operation, target language, provider, endpoint, model and disclosure text;
+  changing any of these invalidates it. There is no blanket "always allow".
+- **Secret Service API keys**: external-provider keys are stored only through
+  the existing freedesktop Secret Service adapter, passed on stdin to
+  `secret-tool`, and sent separately in the `Authorization` header. No key is
+  written to `config.json`, a backup, a log or the request-body preview, and
+  there is no plaintext file fallback.
+- **Honest AI capability matrix**: the local offline provider offers rewrite
+  only; the external provider offers rewrite and translation. Unsupported
+  operations are absent from the UI and rejected by the service layer. A
+  configured SOCKS5 proxy disables the external provider because Python's
+  `urllib` cannot honour it; a configured HTTP proxy is used for external
+  requests, while loopback endpoints bypass it.
+- New **AI text tools** sidebar action, `Ctrl+Shift+A` shortcut, D-Bus
+  `OpenAITools()` method, Preferences → AI tab for non-secret provider/endpoint/
+  model/default-language settings, and `docs/PHASE4_IMPLEMENTATION.md`.
+
+### Changed
+
+- Config remains schema v2 with additive, bounded, non-secret AI settings.
+  Fresh configs now include **all** default shortcuts (including the new
+  `ai_tools` entry) rather than an empty shortcut map until the first restart.
+- Preferences → Security and the security centre now state that optional
+  external AI requests are consent-gated; telemetry remains hard-disabled and
+  no automatic third-party requests were added.
+- Version metadata, AppStream release notes and RPM changelog updated to 1.10.0.
+
+### Dependencies
+
+- **None new.** The external provider uses Python's standard `urllib` and
+  `json`; the existing `cryptography>=42` dependency is unchanged.
+
+### Known limitations
+
+- Phase 4a is only the first independently testable slice of Phase 4.
+  Per-account process isolation (true per-account proxies) and a second
+  messenger provider using an official API remain Phase 4b; the signed plugin
+  ecosystem, validated non-DEB packages and signed updates remain Phase 5.
+- The offline provider is deterministic whitespace cleanup, **not** generative
+  AI. External translation/rewrite quality and provider-side retention are
+  controlled by the chosen external endpoint, not by WhatsDuo.
+- External AI requests are never automatic, but the exact pasted text and a
+  fixed instruction do leave the machine after consent. Do not paste secrets.
+- Python strings cannot be reliably zeroised in memory; prompts and results are
+  cleared from dialog widgets on close but are not written to disk or history.
+- Real external AI endpoints, GNOME/KDE Secret Service, notifications, tray,
+  audio, X11/Wayland and QtWebEngine runtime behaviour still require the manual
+  checklist in `docs/TESTING.md`.
+
+## [1.9.0] — 2026-12-11 — Phase 3: Security
+
+### Added
+
+- **Encrypted configuration backups**: AES-256-GCM authenticated encryption
+  with a PBKDF2-HMAC-SHA256 key derived from an explicit user passphrase.
+  Backups are atomic `0600` files with a versioned, tamper-bound header. They
+  contain WhatsDuo configuration only (accounts, settings, templates, local
+  reminders, notification history, PIN verifier) — never WhatsApp chats,
+  Chromium session cookies or downloaded files.
+- **Best-effort secure cache/session wipe**: clears QtWebEngine caches and
+  cookies, releases every session, then overwrites residual profile files with
+  random data before deletion. Symlinks are never followed and paths are
+  constrained to direct children of the data root.
+- **Security & backup centre**: create/restore backup dialogs with passphrase
+  confirmation, secure-wipe report, telemetry policy, Secret Service status,
+  and a web-feature permission audit with revoke-selected / revoke-all / apply
+  controls.
+- New `Ctrl+Shift+B` shortcut, sidebar button and D-Bus `OpenSecurity()` method.
+- Dedicated Phase 3 implementation report and expanded user/testing docs.
+
+### Changed
+
+- `cryptography>=42` is now a runtime dependency; all packaging recipes and CI
+  declare it. No schema change: config remains v2, and restoring a backup
+  mutates the existing `AppConfig` in place so all stores keep valid references.
+- `AccountRegistry.purge_session_dir()` gained an opt-in `secure=True` mode.
+- `SessionManager` gained `secure_clear_all_data()` with ordered teardown.
+- Version metadata, AppStream release notes and RPM changelog updated to 1.9.0.
+
+### Known limitations
+
+- Secure wipe is **best effort only**: SSD wear levelling, journaling,
+  copy-on-write filesystems and snapshots can retain old blocks. Full-disk
+  encryption remains the recommended protection.
+- Backup passphrases are never stored; losing one makes the backup
+  unrecoverable. Python strings are immutable, so a passphrase cannot be
+  reliably zeroised in memory.
+- Restoring a backup does not restore WhatsApp QR sessions; scan again.
+- Real GNOME/KDE Secret Service, notification, tray, audio, X11/Wayland and
+  QtWebEngine runtime behaviour still require the manual checklist in
+  `docs/TESTING.md`. Flatpak/Snap/RPM/Arch/AppImage recipes remain untested
+  starting points; release signing and automatic updates are not implemented.
+
+## [1.8.0] — 2026-12-11 — Phase 2: Productivity
+
+### Added
+
+- **Clipboard-only message templates**: searchable add/edit/delete manager with
+  bounded, validated records. Templates are copied to the system clipboard for
+  the user to paste; there is no compose-box injection or fake "insert" button.
+- **Local account reminders**: one-off or repeating reminders attached to an
+  account, with optional notes. A timer checks due reminders every 30 seconds
+  and at startup, emits a native notification with an **Open account** action,
+  and persists fired state. These are explicitly *not* WhatsApp conversation
+  reminders.
+- **In-page find bar**: `Alt+F` / sidebar button uses the official
+  `QWebEngineView.findText()` API with forward/backward and case-sensitive
+  flags. It is gated by the provider capability matrix and searches only the
+  rendered page — not WhatsApp chat history.
+- **Notification centre filters**: text search, account filter, unread-only
+  toggle and copy-selected-text, all over the existing bounded local history.
+- New D-Bus methods `OpenTemplates`, `OpenReminders` and `FindInPage` for
+  desktop shortcut binding on X11 and Wayland.
+- Dedicated Phase 2 implementation report and expanded user/testing docs.
+
+### Changed
+
+- Config schema is now **v2**: optional `templates` and `reminders` arrays are
+  validated, bounded and persisted in the same atomic `0600` `config.json`.
+  Existing v1 documents and legacy `accounts.json` migrate additively; no
+  account IDs, QR sessions, settings, notification history or PIN data are lost.
+- Removing an account also removes its local reminders.
+- The sidebar is now a scroll area, so a long account list no longer pushes
+  productivity and security controls off-screen.
+- Version metadata, AppStream release notes, RPM changelog and DEB/Arch/Snap/
+  AppImage recipes updated to 1.8.0. No new runtime dependencies.
+
+### Fixed
+
+- `MessageTemplate` and `Reminder` deserialisation rejects invalid IDs, empty
+  titles, non-finite timestamps and invalid account IDs; list bounds are
+  enforced on every save.
+- The find bar's **Esc** shortcut works even when its line edit has focus.
+- The restriction test now distinguishes a real `runJavaScript(...)` call from
+  a documentation sentence saying that no such call exists.
+
+### Known limitations
+
+- Templates cannot be inserted into a chat and reminders cannot target a
+  conversation: WhatsApp Web exposes no supported compose-box or chat-metadata
+  API. See `docs/RESTRICTIONS.md`.
+- Repeating reminders reschedule once from the time they fire; missed intervals
+  while the app was closed are not replayed. One-off reminders due while closed
+  fire at the next launch.
+- Focus mode and per-account notification policies also suppress reminder
+  notifications, though the event remains in local notification history.
+- QtWebEngine profile data is still not encrypted; real WebEngine rendering and
+  GNOME/KDE/X11/Wayland notification behaviour still need the manual checklist
+  in `docs/TESTING.md`. Flatpak/Snap/RPM/Arch/AppImage recipes remain untested
+  starting points; release signing and automatic updates are not implemented.
+
+## [1.7.0] — 2026-12-11 — Phase 1: Foundation
+
+### Added
+
+- Modular package architecture: `core` (pure Python), `desktop` (Qt/Linux
+  adapters), `ui` (Qt Widgets), `providers`, and a composition root.
+- Versioned, atomic `config.json` (`0600`) with `0700` session directories,
+  corrupt-file quarantine, and automatic migration of v1.6.2 `accounts.json`.
+- Provider abstraction with an explicit capability matrix; WhatsApp Web
+  provider declares all technical restrictions as data.
+- Per-account settings: load on startup, notification mute, custom sound,
+  preview hiding, accent colour, permission policy.
+- Native D-Bus notifications with a working "Open chat" action
+  (`QWebEngineNotification.click()`), per-account grouping, sounds, history,
+  notification centre, focus mode and scheduled quiet hours.
+- Application PIN lock (PBKDF2-HMAC-SHA256 verifier, no plaintext PIN),
+  inactivity lock, privacy mode, preview redaction, Secret Service adapter,
+  cache/cookie clearing, and explicit web-feature permission consent.
+- System tray with account switching, configurable close/minimise/start-hidden
+  behaviour, XDG autostart, system/light/dark themes, desktop entry and
+  AppStream metadata.
+- D-Bus application service (`org.whatsduo.WhatsDuo`) for single-instance
+  behaviour and system-wide shortcut binding on Wayland.
+- Download manager with custom directory, safe filenames and progress;
+  detached windows and a mini always-on-top chat window.
+- `pyproject.toml`, pinned dependency declarations, Linux CI, DEB build
+  script, Flatpak/Snap/RPM/Arch/AppImage starting points, user guide,
+  architecture ADRs, restrictions and testing docs.
+
+### Changed
+
+- `whatsduo.py` is now a compatibility launcher; use `python -m whatsduo` or
+  the `whatsduo` console script.
+- Sessions are created lazily; `--process-per-site` and
+  `--renderer-process-limit=2` Chromium flags were removed to preserve
+  per-profile isolation.
+- A fresh install now creates **one** account instead of two empty ones.
+- Ctrl/Cmd shortcuts are no longer stolen from the WhatsApp Web page.
+
+### Fixed
+
+- All web feature permissions are no longer auto-granted.
+- External-link host check no longer accepts `evilwhatsapp.com`.
+- Corrupt/truncated configuration no longer crashes startup.
+- Session directories are no longer deleted while the Chromium profile is
+  alive.
+- Duplicate notifications (native + in-page + tray) removed; clicking a
+  native notification now opens the chat.
+- Close-to-tray is configurable; an explicit Quit action exists when no tray
+  is available.
+- Dead `__WHATSDUO_NOTIFY__` console hook and unused imports removed.
+- Linux autostart is now real and opt-in (README previously claimed it).
+
+### Known limitations
+
+- QtWebEngine profile data (session cookies) is **not encrypted** on disk;
+  use filesystem encryption for full at-rest protection.
+- Per-account proxies require one process per account (Phase 4); only a
+  process-wide proxy is available now.
+- Features requiring WhatsApp message content are not implemented
+  (`docs/RESTRICTIONS.md`).
+- The Windows build still uses the legacy duplicated script and silently
+  enables autostart on first run; converging it is a follow-up.
+- Flatpak/Snap/RPM/Arch/AppImage recipes are untested starting points;
+  release signing and automatic updates are not implemented.
+
+## [1.6.2] — previous release
+
+Native top-of-screen notifications, external browser links, SamraLabs credit.
+Monolithic PyQt6 script for Linux plus a duplicated Windows variant.

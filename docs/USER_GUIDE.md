@@ -1,0 +1,505 @@
+# WhatsDuo user guide (v1.12.0)
+
+## Install
+
+### From source (any distribution)
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m whatsduo
+# or: .venv/bin/python whatsduo.py
+```
+
+System packages are also fine (Debian/Ubuntu: `python3-pyqt6`,
+`python3-pyqt6.qtwebengine`, `python3-cryptography`; Fedora: `python3-pyqt6`,
+`python3-pyqt6-webengine`, `python3-cryptography`; Arch: `python-pyqt6`,
+`python-pyqt6-webengine`, `python-cryptography`). Optional system tools:
+`libnotify-bin` / `libnotify` (notification fallback), `libsecret-tools` /
+`libsecret` (Secret Service status), and any of `canberra-gtk-play`, `paplay`,
+`pw-play`, `aplay` or `ffplay` for custom notification sounds.
+`python3-cryptography` is required only for encrypted backups and is included
+by `requirements.txt` and the DEB dependencies.
+
+### Debian / Ubuntu DEB
+
+```bash
+./scripts/build-deb.sh
+sudo dpkg -i ./pkg/whatsduo_1.12.0_all.deb
+sudo apt -f install -y          # resolve PyQt6 dependencies if needed
+whatsduo                        # or launch "WhatsDuo" from the app menu
+sudo dpkg -r whatsduo           # removal
+```
+
+Other formats (`packaging/`) are **starting points, not yet CI-tested**:
+Flatpak manifest, `snapcraft.yaml`, RPM spec, `PKGBUILD`, and an AppImage
+build script. See `docs/PHASE1_IMPLEMENTATION.md` for their status.
+
+## First run
+
+1. The app creates one account named **Personal**. Click it and scan the QR
+   code with WhatsApp on your phone (Linked devices).
+2. `+ Add account` creates another **fully isolated** Chromium profile. Each
+   account has its own cookies, cache, notification settings and permission
+   decisions.
+3. Existing v1.6.2 `accounts.json` files are migrated automatically; your
+   profile directories (and therefore QR logins) are preserved.
+
+Configuration lives at `$XDG_DATA_HOME/WhatsDuo/config.json` (default
+`~/.local/share/WhatsDuo/`), mode `0600`; session directories are `0700`.
+Schema v2 adds optional `templates` and `reminders` arrays and non-secret AI
+preferences to the v1 document. Migration is additive: existing accounts,
+profile directories, QR logins, settings, notification history and PIN
+verifiers are preserved. Template and reminder text stays local in this file;
+no AI prompt, result or API key is written here. AI provider keys live only in
+the freedesktop Secret Service.
+
+## Top navigation bar
+
+WhatsDuo uses a top navigation bar instead of a left sidebar. The menu bar
+groups actions into **Accounts**, **Chat**, **Tools**, **View**, **Settings**
+and **Help**. The account strip below it scrolls horizontally when you have
+many accounts, so controls always remain reachable; right-click an account
+button to open its settings. `▲` / `▼` (or `Alt+S`) collapses the menu and
+account rows while leaving the compact header visible. Status messages and the
+shortcut hint live in the window status bar.
+
+| Menu / control | What it does |
+| --- | --- |
+| Accounts → account buttons | Switch accounts without restarting. `💤` = suspended (unloaded to save RAM). Right-click opens account settings |
+| Accounts → `+ Add account` | Create an isolated account |
+| Accounts → Account settings | Rename, per-account notification mute, sound file, preview hiding, colour, load-on-startup, permission policy. When process isolation is enabled, also the account's unauthenticated proxy |
+| Accounts → Next / Previous account | Cycle through accounts |
+| Accounts → Remove active | Delete the account **and** its session directory after teardown; its local reminders are deleted too |
+| Chat → Find in page | Search text in the currently rendered page (`Alt+F`); forward/backward, match case, `Esc` to close. Not a global chat search |
+| Chat → Notification centre | Bounded local history with text search, account filter, unread-only toggle, copy-selected-text; double-click jumps to the account |
+| Chat → Focus mode | Suppress all app notifications (manual or scheduled quiet hours), including reminder notifications |
+| Chat → Reload (F5) | Reload the active WhatsApp Web page |
+| Chat → Free RAM | Suspend inactive accounts and clear HTTP caches |
+| Tools → Templates | Add/edit/delete/search message templates and copy one to the clipboard |
+| Tools → Reminders | Add/delete local account reminders, mark them done or clear completed ones |
+| Tools → Downloads | Live download list with cancel, pause/resume, open folder, clear finished |
+| Tools → AI text tools | Consent-gated rewrite/translation on text you paste; exact request preview, Secret Service API-key management and clipboard-only results |
+| Tools → Isolated processes | Opt-in one-process-per-account workspace with real per-account proxies, capability negotiation and separate worker windows (`Ctrl+Shift+P`) |
+| Tools → Matrix API prototype | Verify a Matrix access token and list joined room IDs through two official endpoints; exact disclosure and Secret Service token storage |
+| View → Detach to window / Mini chat window | Move the active account into a real second window (mini = small + always-on-top); closing it returns the session |
+| View → Lock now | Hide all conversation content behind a PIN |
+| Settings → Preferences | All settings (see below) |
+| Settings → Security & backup | Encrypted configuration backups, restore, best-effort secure wipe, telemetry policy and permission audit |
+| Settings → Plugins & themes | Install local signed declarative packages, grant each permission explicitly, enable read-only panels and apply/restore verified theme tokens (`Ctrl+Shift+E`) |
+| Settings → Check for updates | Configure a signed manifest URL and verify a release only after pressing **Check now**; no automatic download/install |
+| Help → About / Quit | Version info / actually quit |
+| Plugin-panel strip | Enabled signed `ui.panel` packages render below the account strip as bounded, read-only plain text; at most three panels are displayed |
+| `▲` / `▼` toggle | Collapse or show the top navigation rows (also `Alt+S`) |
+
+## Notifications
+
+Native freedesktop notifications are delivered over D-Bus. Clicking one calls
+WhatsApp Web's own notification click handler and focuses the correct account.
+There is **no quick-reply button** — WhatsApp Web does not expose that
+capability (see `docs/RESTRICTIONS.md`).
+
+Per account you can: disable notifications, choose a sound file (`.wav`,
+`.ogg`, `.mp3`, `.flac` — tested with a "Test" button), and hide message
+previews. Globally: hide previews, focus mode, quiet-hours schedule, and
+notification history size.
+
+Fallback chain when no notification daemon is present: `notify-send` → tray
+bubble. Suppressed and muted notifications are still recorded in the
+notification centre (with the reason).
+
+## Productivity
+
+### In-page find
+
+Use **Find in page** or `Alt+F` to open a small bar above the active page. It
+calls QtWebEngine's official `QWebEngineView.findText()` API with next/previous
+and match-case options; `Esc` closes it and clears the highlight. This searches
+only the currently rendered page. It does **not** search WhatsApp's chat
+history or another account, and it does not inject JavaScript. Chromium's own
+`Ctrl+F` remains available inside the web view.
+
+### Message templates
+
+Open **Templates** or press `Ctrl+Shift+T`. You can add, edit, delete and filter
+local templates; **Copy to clipboard** puts the template text on the system
+clipboard, ready to paste into the chat yourself. WhatsApp Web has no supported
+compose-box API, so there is deliberately no "insert into chat" button and no
+DOM injection. Templates are capped at 100 records, titles at 120 characters
+and bodies at 4,000 characters.
+
+### Local account reminders
+
+Open **Reminders** or press `Ctrl+Shift+R`. A reminder belongs to an account,
+has a title, optional note, due date/time and optional repeat interval (15
+minutes, hourly, daily or weekly). The app checks due reminders every 30
+seconds and once at startup; a due reminder raises a native notification whose
+**Open account** action focuses that account. One-off reminders are marked
+done after firing; repeating reminders are rescheduled from the firing time.
+Use **Mark done** or **Clear done** to manage the list. Removing an account
+also removes its reminders.
+
+These are **application-level reminders**, not WhatsApp conversation reminders:
+WhatsApp Web exposes no chat metadata or reminder API. Focus mode, quiet hours
+and per-account notification policies also apply; suppressed reminders still
+appear in notification history with the reason. Missed repeat intervals are not
+replayed after a long shutdown — the next due time is computed once when the
+app fires the reminder. Records are capped at 200.
+
+### Notification centre
+
+The centre shows notifications this application received or suppressed — not a
+WhatsApp unread-message list. Filter by text, account or unread state; double-
+click an entry to jump to its account, or use **Copy selected text** to copy the
+title and body. The history limit is configurable in Preferences.
+
+## AI text tools (optional)
+
+Open **Tools → AI text tools** in the top navigation bar, press `Ctrl+Shift+A`, or call the
+`OpenAITools` D-Bus method. The tools operate **only on text you paste into
+their own dialog**: they never read a `QWebEngineView`, scrape WhatsApp Web,
+access cookies, inject a result into the compose box, or send account/profile
+metadata.
+
+* **Local text tools (offline)** is the default. It performs deterministic
+  whitespace cleanup in-process, uses no API key, makes no network request and
+  is explicitly **not** generative AI.
+* **OpenAI-compatible endpoint (external)** is optional. Configure a non-secret
+  endpoint and model in **Preferences → AI**. It supports rewrite and
+  translation, is never used automatically, and is disabled when the freedesktop
+  Secret Service is unavailable or a SOCKS5 proxy is configured.
+* Before **every** request the dialog shows the provider disclosure and the
+  **exact request body** to be sent (or the exact text processed locally). The
+  consent checkbox applies only to that exact text, operation, target language,
+  provider, endpoint, model and disclosure; changing any of them clears it.
+  There is no blanket "always allow" setting.
+* **Manage API key…** stores the external key in GNOME Keyring / KDE Wallet
+  through Secret Service. There is no plaintext fallback, and the key is never
+  written to `config.json`, a backup, a log or the request-body preview.
+  **Forget API key** removes it.
+* Results appear in a read-only box. **Copy result** puts the text on the
+  clipboard for you to paste manually; there is no compose-box injection and no
+  AI prompt/result history. Do not paste secrets into an external provider.
+
+External AI is a separate, explicitly consented third-party request; telemetry
+remains hard-disabled. A configured HTTP proxy is honoured for external
+requests; a SOCKS5 proxy disables the external provider because Python's
+`urllib` cannot use it. Loopback endpoints bypass the configured proxy.
+
+## Isolated account processes (optional)
+
+QtWebEngine proxy flags are **process-wide**, so the default embedded account
+views can only use the global proxy. A real per-account proxy requires one
+process per account:
+
+1. Open **Preferences → Network** and enable *per-account process isolation
+   workspace*. The global proxy above still applies to the default embedded
+   views; it is ignored by isolated workers.
+2. Open **Account settings** for each account and set an unauthenticated
+   `none`, `http` or `socks5` proxy host/port. Proxy passwords are not
+   supported and are never stored. Hosts are validated to prevent Chromium
+   flag injection.
+3. Open **Tools → Isolated processes** in the top navigation bar or press
+   `Ctrl+Shift+P`. The
+   workspace shows each account's effective proxy flag. Use **Launch** or
+   **Launch all accounts** to start one worker per account. Each worker gets
+   its own Chromium flags, its own profile under
+   `~/.local/share/WhatsDuo/isolated/<account-id>/`, and its own window.
+4. Scan the QR code separately in each worker window. These profiles do not
+   share the default embedded sessions. Worker status and capability
+   negotiation are shown in the workspace; no chat content, cookies or tokens
+   cross the worker IPC pipe.
+5. Use **Stop all** (or close the workspace) to send `quit` to every worker.
+   **Clear caches and session data** sends a whitelisted `clear_data` command
+   to running workers; a secure wipe or quitting WhatsDuo stops them first.
+
+This is a prototype with separate windows, not transparent embedding. In-page
+find, native notifications, downloads and permission prompts from worker
+windows are not yet forwarded to the main window; existing top navigation
+bar controls continue to apply to default embedded sessions. Do not open the same
+Chromium profile directory in another application. Authenticated proxies and
+shared QR sessions are deliberately unavailable. See
+`docs/PHASE4B_IMPLEMENTATION.md` and `docs/RESTRICTIONS.md`.
+
+## Matrix official API prototype (optional)
+
+Open **Tools → Matrix API prototype** in the top navigation bar or call
+`OpenMatrixPrototype()` over D-Bus. This is **not a full Matrix client** and
+does not create a WhatsApp-style account. It uses exactly two official Matrix
+Client-Server endpoints:
+
+* `GET /_matrix/client/v3/account/whoami` verifies the bearer token.
+* `GET /_matrix/client/v3/joined_rooms` returns joined room IDs only.
+
+Enter a bare HTTPS homeserver origin (for example
+`https://matrix.example.org`) and an access token, then press **Save token and
+verify connection**. The dialog shows the exact disclosure before you act.
+The token is stored only in GNOME Keyring / KDE Wallet through the freedesktop
+Secret Service, sent only in an `Authorization: Bearer` header, and never
+written to `config.json`, a backup, a URL or a log. The result shows your user
+id, device id, room count, up to 20 room IDs and the provider capability
+matrix; it never shows the token or message content. **Remove stored token**
+clears it from Secret Service.
+
+No `/sync`, events, message bodies, E2EE, sending, media or room rendering is
+implemented. No telemetry is sent. Only the non-secret homeserver URL is saved
+in configuration. This prototype does not use WhatsDuo's global or per-account
+QtWebEngine proxy flags; Python's `urllib` uses the system proxy environment
+and default certificate verification. Homeserver API retention is outside the
+application's control.
+
+## Privacy & security
+
+* **Preferences → Security:** set/change a PIN (stored only as a PBKDF2
+  verifier), enable the lock, set an inactivity timeout, enable privacy mode,
+  clear caches and session cookies.
+* **Preferences → AI:** choose the default provider, external endpoint, model
+  and default target language. API keys are **not** stored here.
+* **Secret Service:** status shown; used for AI provider API keys and future
+  app secrets. There is no plaintext secret fallback.
+* **Permission prompts:** camera, microphone, location, clipboard and screen
+  capture now require an explicit Allow/Deny, optionally remembered per
+  account.
+* **Telemetry:** disabled, not configurable, no automatic network calls beyond
+  WhatsApp Web and user-opened links. Optional external AI requests require
+  per-request consent and exact disclosure.
+* **Important limitation:** Chromium session cookies are **not encrypted** on
+  disk. Use filesystem encryption (LUKS/fscrypt) for full protection; the PIN
+  is a UI lock. See `docs/ARCHITECTURE.md` ADR-10.
+
+## Security & backup
+
+Open **Settings → Security & backup** in the top navigation bar or press
+`Ctrl+Shift+B`.
+
+### Encrypted backups
+
+**Create encrypted backup…** asks for a passphrase twice (minimum 12
+characters) and writes a `*.whatsduobak` file with AES-256-GCM authenticated
+encryption. The key is derived with PBKDF2-HMAC-SHA256 and a random salt; the
+passphrase is never stored. The file is written atomically with `0600`
+permissions and its header is authenticated together with the ciphertext.
+
+A backup contains **WhatsDuo configuration only**: accounts, settings,
+templates, local reminders, bounded notification history and the PBKDF2 PIN
+verifier. It does **not** contain WhatsApp conversations, Chromium session
+cookies, profile directories or downloaded files. Restoring replaces the
+current configuration and reloads sessions; you will likely need to scan the QR
+code again. Keep the passphrase safe — there is no recovery mechanism.
+
+### Best-effort secure wipe
+
+**Securely wipe caches and session data…** first clears QtWebEngine HTTP caches
+and cookies, releases every session, then overwrites residual profile files
+with random data before deleting them. Symlinks are not followed and only
+direct child directories of the data root are touched. The dialog reports how
+many files were overwritten, skipped and removed.
+
+This is **best effort**, not a guarantee: SSD wear levelling, journaling,
+copy-on-write filesystems and snapshots can retain old blocks. Use full-disk
+encryption (fscrypt/LUKS/gocryptfs) for guaranteed at-rest protection. The
+action signs you out of every account.
+
+### Permission audit and telemetry
+
+The **Privacy & permissions** tab lists remembered `allow` / `deny` decisions
+for QtWebEngine web features (camera, microphone, clipboard, location, …). You
+can change a decision, revoke selected rows or revoke all; `ask` is the secure
+default. These are browser feature permissions, not WhatsApp chat permissions.
+
+The same tab states the fixed telemetry policy: **disabled by default, not
+configurable**, with no analytics and no automatic third-party requests beyond
+WhatsApp Web and links you explicitly open. Optional external AI requests
+occur only after per-request consent and show the exact request body first.
+It also shows whether the freedesktop Secret Service is available (used for AI
+API keys) and reminds you that the PIN is stored only as a PBKDF2 verifier.
+
+## Keyboard shortcuts
+
+Default in-app shortcuts (editable in Preferences → Shortcuts):
+
+| Action | Shortcut |
+| --- | --- |
+| Switch to account 1–9 | `Alt+1` … `Alt+9` |
+| Next / previous account | `Alt+Right` / `Alt+Left` |
+| Toggle navigation bar | `Alt+S` |
+| Reload | `F5` |
+| Lock | `Ctrl+Shift+L` |
+| Focus mode | `Ctrl+Shift+F` |
+| Notification centre | `Ctrl+Shift+N` |
+| Find in page | `Alt+F` |
+| Templates | `Ctrl+Shift+T` |
+| Reminders | `Ctrl+Shift+R` |
+| Security & backup | `Ctrl+Shift+B` |
+| AI text tools | `Ctrl+Shift+A` |
+| Isolated processes | `Ctrl+Shift+P` |
+| Plugins & themes | `Ctrl+Shift+E` |
+
+All of these can be changed in Preferences → Shortcuts. Ctrl/Cmd shortcuts are
+deliberately ignored while the chat page has keyboard focus so WhatsApp Web
+keeps its own shortcuts; `Alt+F` works there too.
+
+### System-wide ("global") shortcuts on GNOME / KDE
+
+Wayland does not permit global key grabs. Bind a desktop shortcut to a D-Bus
+call instead:
+
+```bash
+# Show / focus the window
+gdbus call --session --dest org.whatsduo.WhatsDuo \
+  --object-path /org/whatsduo/WhatsDuo \
+  --method org.whatsduo.WhatsDuo.Show
+
+# Switch to account 2 (1-based index)
+gdbus call --session --dest org.whatsduo.WhatsDuo \
+  --object-path /org/whatsduo/WhatsDuo \
+  --method org.whatsduo.WhatsDuo.SwitchAccount 2
+
+# Toggle focus mode / open notification centre
+gdbus call --session --dest org.whatsduo.WhatsDuo \
+  --object-path /org/whatsduo/WhatsDuo \
+  --method org.whatsduo.WhatsDuo.ToggleFocusMode
+```
+
+Other methods: `Hide`, `SwitchTo <account-id>`, `OpenNotifications`,
+`OpenTemplates`, `OpenReminders`, `FindInPage`, `OpenSecurity`, `OpenAITools`,
+`OpenIsolatedWorkspace`, `OpenMatrixPrototype`, `OpenPlugins`,
+`CheckForUpdates`, `Quit`. For example:
+
+```bash
+gdbus call --session --dest org.whatsduo.WhatsDuo \
+  --object-path /org/whatsduo/WhatsDuo \
+  --method org.whatsduo.WhatsDuo.OpenReminders
+```
+
+These are ordinary D-Bus calls, so a desktop shortcut bound to one works on
+both X11 and Wayland without a global key grab. Installed system packages also
+ship `org.whatsduo.WhatsDuo.service`, a D-Bus activation file pointing at
+`/usr/bin/whatsduo`; source checkouts and portable AppImage runs do not provide
+system activation, and Flatpak/Snap activation paths need package-specific
+validation.
+
+## Autostart, tray and themes
+
+* **Preferences → General → Launch at desktop startup** writes/removes
+  `~/.config/autostart/org.whatsduo.WhatsDuo.desktop` (XDG spec; GNOME, KDE, XFCE, …).
+* **Close button minimises to tray**, **Minimise to tray**, **Start hidden in
+  tray** are independent settings. If no tray is available, **Help → Quit** in
+  the top navigation bar and the D-Bus `Show` method are the recovery paths.
+* **Theme:** `system` (follows `QStyleHints.colorScheme` on Qt 6.5+), `light`
+  or `dark`. Changes apply immediately.
+
+## Network / proxy
+
+Preferences → Network offers a **process-wide** HTTP or SOCKS5 proxy for the
+default embedded views. It is applied as a Chromium flag before Qt starts, so
+a restart is required. Per-account proxies are not possible in that single
+process and are not offered there. Enabling the opt-in isolated workspace
+allows a different unauthenticated proxy per account, applied only to that
+account's worker process; see **Isolated account processes** above. Proxy
+passwords are never stored in `config.json` or passed to Chromium.
+External AI requests honour a configured HTTP proxy through Python's
+`urllib`; a configured SOCKS5 proxy disables the external AI provider because
+`urllib` cannot use it. Loopback AI endpoints bypass the configured proxy. The
+Matrix official-API prototype is independent of these QtWebEngine proxy
+settings.
+
+WhatsDuo also starts QtWebEngine with QUIC and GPU acceleration disabled by
+default (`--disable-quic` and `--disable-gpu`), in addition to its existing
+hardening flags. These are applied before Qt is imported. If you set
+`QTWEBENGINE_CHROMIUM_FLAGS` yourself, your value replaces **all** app
+defaults — including any configured proxy flag — so include them manually in
+custom debug runs.
+
+## Downloads and caches
+
+Downloads go to the configured directory (default `~/Downloads`) with
+sanitised, non-clobbering filenames. Optionally ask for a location each time.
+The download manager shows progress and can cancel/pause. Idle account
+suspension, HTTP cache budgets and "Free RAM" control memory use.
+
+## Signed plugins, themes and verified updates
+
+Phase 5a adds a **local, signed declarative ecosystem**. A `.wdplugin` file is
+a bounded ZIP containing a canonical Ed25519-signed manifest, one SHA-256-bound
+`panel.json` or `theme.json` file and a signature. It contains **no executable
+code**. Bundled example packages use development trust anchors whose private
+keys were discarded; distributors replacing the keys in
+`whatsduo/ecosystem/keys.py` must sign their own packages.
+
+### Install and enable a package
+
+1. Open **Tools → Plugins & themes**, or press `Ctrl+Shift+E`. Read the
+   disclosure: packages are declarative data, not code, and cannot access
+   chats, accounts, web views, cookies, sessions, credentials or the network.
+2. Choose **Install from file…** to select a local `.wdplugin`, or **Install
+   bundled examples** to load two signed examples shipped with the app. A
+   package is accepted only after its signature, content hash, app-version
+   range and allowed permissions are verified.
+3. Select a package and inspect its name, id, version, declared permissions
+   and verification status. To enable it, check **each** permission separately;
+   a single unchecked permission prevents activation. Disable or remove it at
+   any time. Removing a package deletes its verified local copy and clears any
+   active theme it supplied.
+
+The only supported permissions are:
+
+| Permission | What the package can do |
+| --- | --- |
+| `ui.panel` | Show one bounded, read-only, plain-text panel in the top navigation bar's plugin strip. At most three panels are displayed. |
+| `notifications.count` | Receive an integer count in a local lifecycle hook. It never receives a title, body, account id or chat metadata. |
+| `theme.tokens` | Supply bounded hex colour tokens that overlay the built-in theme. No CSS, font, URL or plugin stylesheet is accepted. |
+
+Packages are re-verified **every time** their data is used. If a local package
+or its signature is changed after installation, its panel/theme is ignored.
+The plugin registry (`plugins.json`) and local package copies are stored under
+your app data directory with `0600`/`0700` POSIX permissions and contain no
+session data or credentials. A corrupt registry is quarantined and the app
+starts with an empty plugin list rather than crashing.
+
+### Apply or restore a signed theme
+
+After enabling a verified theme package, press **Apply theme** in its details.
+The verified hex tokens are overlaid on the current built-in system/light/dark
+palette. **Restore built-in theme** removes the overlay. Changing the built-in
+theme in Preferences also clears an active signed theme, so you can always
+recover the standard appearance.
+
+### Check for a signed update
+
+By default no update manifest URL is configured and **no update request is
+made at startup**. To configure one, enter an HTTPS (or loopback HTTP for local
+testing) manifest URL in Preferences → About → **Signed release manifest URL**,
+or in **Tools → Check for updates**. Open **Tools → Check for updates** and
+press **Check now**.
+
+WhatsDuo then makes one bounded GET, verifies the canonical Ed25519 signature
+against its trusted release key, and only afterwards shows the version, date,
+notes and comparison with the installed version. If verification fails, no
+release metadata is shown. The **Open verified release page** button becomes
+available only for a verified bare HTTPS link; the app never downloads or
+installs an update. No account id, cookie, credential, telemetry or automatic
+request is sent. D-Bus `CheckForUpdates()` opens this dialog but does not
+perform the request itself.
+
+Maintainers can create a release manifest with `scripts/sign-release.py` and a
+private key kept outside the repository. See `examples/ecosystem/README.md`.
+Automatic updates, signed binary distribution and key rotation are not
+implemented.
+
+## Troubleshooting
+
+| Symptom | Action |
+| --- | --- |
+| No tray icon | GNOME needs AppIndicator/KStatusNotifierItem support; otherwise use **Help → Quit** in the top navigation bar and D-Bus `Show` |
+| No notifications | Check a notification daemon is running; `notify-send` is the fallback; check focus mode and per-account mute |
+| No sound | Install `paplay`/`pw-play`/`canberra-gtk-play` or use a `.wav` file with QtMultimedia |
+| Reminder did not appear | Check focus mode, quiet hours and the account's notification mute; suppressed events are still recorded in the notification centre. Repeating reminders do not replay missed intervals while the app was closed |
+| Backup will not restore | Use the exact passphrase; the file is authenticated, so a wrong passphrase or any tampering is rejected. Backups do not restore QR logins |
+| Secure wipe did not remove every trace | Overwriting is best effort on SSD/CoW/journaling/snapshot filesystems; use full-disk encryption for guaranteed erasure. Check the wipe report for skipped files or errors |
+| Template was not inserted | By design: use **Copy to clipboard**, then paste into WhatsApp Web yourself. Compose-box injection is not supported |
+| Session keeps asking for QR | Check the `0700` profile directory still exists and was not cleared by "Clear caches and session data" |
+| Corrupt config | The app quarantines it as `config.json.corrupt-<timestamp>` and starts with defaults; your old file is kept |
+| Plugin will not enable | Install a signed `.wdplugin` with a compatible app-version range; tick every declared permission checkbox; check the package has not been modified after installation |
+| Signed theme looks wrong | Use **Restore built-in theme** in Plugins & themes, or change the built-in theme in Preferences; only bounded hex tokens from verified packages are applied |
+| Update check does nothing | Configure a non-empty HTTPS manifest URL, then press **Check now**. An invalid signature or HTTP error shows a sanitised warning; nothing is downloaded |

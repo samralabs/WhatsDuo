@@ -1,4 +1,5 @@
-import json, os, re, shutil, subprocess, sys, time
+#!/usr/bin/env python3
+"""Compatibility launcher.
 
 os.environ.setdefault(
     "QTWEBENGINE_CHROMIUM_FLAGS",
@@ -531,21 +532,4 @@ class WhatsDuoWindow(QMainWindow):
         self.hide()
 
 if __name__ == "__main__":
-    app = QApplication(sys.argv)
-    app.setQuitOnLastWindowClosed(False)
-    app.setWindowIcon(get_icon())
-    window = WhatsDuoWindow()
-    tray = QSystemTrayIcon(get_icon(), app)
-    menu = QMenu()
-    show_action = QAction("Open WhatsDuo", window)
-    show_action.triggered.connect(window.showNormal)
-    quit_action = QAction("Quit", window)
-    quit_action.triggered.connect(app.quit)
-    menu.addAction(show_action)
-    menu.addAction(quit_action)
-    tray.setContextMenu(menu)
-    tray.activated.connect(lambda reason: window.showNormal() if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
-    tray.show()
-    app.setProperty("tray", tray)
-    window.show()
-    sys.exit(app.exec())
+    raise SystemExit(main())
